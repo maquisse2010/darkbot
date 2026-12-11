@@ -1,5 +1,8 @@
 const { Client, GatewayIntentBits } = require('discord.js');
 const express = require('express');
+
+const registados = new Map();
+
 const app = express();
 app.get('/', (req, res) => res.send('DarkBot online!'));
 app.listen(process.env.PORT || 10000, () => console.log('DarkBot a correr na porta 10000'));
