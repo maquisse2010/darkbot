@@ -288,6 +288,25 @@ if (comando === 'admin') {
   return msg.reply({ embeds: [embed] });
 }
 
+   
+if (comando === 'resultado') {
+  if (!administrador(msg)) {
+    return msg.reply('⛔ Apenas administradores podem publicar resultados.');
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor('#FFD700')
+    .setTitle('🏆 RESULTADOS — DARK FF DIÁRIO')
+    .setDescription(
+      args.length
+        ? args.join(' ')
+        : 'A administração ainda não publicou os resultados.'
+    )
+    .setFooter({ text: 'DARK FF DIÁRIO 🇦🇴' });
+
+  return msg.channel.send({ embeds: [embed] });
+}
+ 
 
 
 
