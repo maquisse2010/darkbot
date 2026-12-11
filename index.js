@@ -235,6 +235,36 @@ if (comando === 'vagas') {
   return msg.reply({ embeds: [embed] });
 }
 
+    
+if (comando === 'pagos') {
+  if (!administrador(msg)) {
+    return msg.reply('⛔ Apenas a administração pode consultar esta lista.');
+  }
+
+  const confirmados = Object.values(jogadores)
+    .filter(j =>
+      j.inscrito &&
+      j.pagamento === 'Confirmado manualmente'
+    );
+
+  const embed = new EmbedBuilder()
+    .setColor('#00C853')
+    .setTitle('✅ JOGADORES CONFIRMADOS')
+    .setDescription(
+      confirmados.length
+        ? confirmados.map((j, i) =>
+            `**${i + 1}. ${j.nick}**\n🆔 ID FF: ${j.idFF}`
+          ).join('\n\n')
+        : 'Ainda não existem inscrições confirmadas.'
+    )
+    .setFooter({
+      text: `Total: ${confirmados.length} jogadores • DARK FF 🇦🇴`
+    });
+
+  return msg.reply({ embeds: [embed] });
+}
+
+
 
   if (lower === '!sala') {
     return msg.reply('🎮 **SALA AINDA NAO CRIADA**\nA sala sera criada 30min antes.');
