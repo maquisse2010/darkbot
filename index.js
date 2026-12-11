@@ -176,7 +176,7 @@ if (lower === '!pagamento') {
     return msg.reply(txt);
   }
 
-  if (lower.startsWith('!reservar')) {
+   if (lower.startsWith('!reservar')) {
     let hora = text.split(' ')[1];
     if (!hora) return msg.reply('Escreve assim: `!reservar 19h`');
     hora = hora.toLowerCase().replace('h','') + 'h';
