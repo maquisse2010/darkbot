@@ -36,6 +36,7 @@ client.on('guildMemberAdd', async (member) => {
 
 client.on('messageCreate', async (msg) => {
   if (msg.author.bot) return;
+  if (lower === '!confirmar') {
   const text = msg.content.trim();
   const lower = text.toLowerCase();
 
