@@ -195,6 +195,8 @@ if (lower === '!pagamento') {
     horarios[hora].jogadores.push(msg.author.id);
     const livres = horarios[hora].total - horarios[hora].jogadores.length;
     return msg.reply(`✅ **RESERVA CONFIRMADA!**\n\n👤 ${msg.author.username}\n🕐 Horário: **${hora}**\n💰 Pagaste: **${PRECO_RESERVA} Kz**\n💳 Saldo: **${s - PRECO_RESERVA} Kz**\n🎟️ Vagas que faltam: **${livres}**`);
+
+     if (lower === '!confirmar') {
   }
 
   if (lower.startsWith('!cancelar')) {
