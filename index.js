@@ -100,8 +100,19 @@ client.on('messageCreate', async (msg) => {
     return msg.reply(lista);
   }
 
-  if (lower === '!pagamento') {
-    return msg.reply(`💰 **PAGAMENTO:**\n**Afrimoney: ${AFRIMONEY}**`);
+  
+if (lower === '!pagamento') {
+  return msg.reply(
+    '💳 **PAGAMENTO — DARK FF DIÁRIO**\n\n' +
+    '👑 Modalidade: **SOLO**\n' +
+    '💰 Valor anunciado: **600 Kz por vaga**\n\n' +
+    '📌 Para informações sobre pagamento,\n' +
+    'contacta a organização.\n\n' +
+    '⏳ A confirmação é feita pela organização.\n\n' +
+    '🏆 **DARK FF DIÁRIO**'
+  );
+}
+
   }
 
   if (lower.startsWith('!sacar')) {
