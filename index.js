@@ -265,6 +265,31 @@ if (comando === 'pagos') {
 }
 
 
+    
+if (comando === 'admin') {
+  if (!administrador(msg)) {
+    return msg.reply('⛔ Apenas administradores podem abrir este painel.');
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor('#8A2BE2')
+    .setTitle('👑 PAINEL ADMIN — DARK FF')
+    .setDescription('Central de controlo do diário.')
+    .addFields(
+      { name: '👥 Inscrições', value: '`!lista`', inline: true },
+      { name: '✅ Confirmados', value: '`!pagos`', inline: true },
+      { name: '🎟️ Vagas', value: '`!vagas`', inline: true },
+      { name: '🕒 Horários', value: '`!horarios`', inline: true },
+      { name: '🎮 Publicar sala', value: '`!sala CODIGO SENHA`', inline: true },
+      { name: '🏆 Ranking', value: '`!ranking`', inline: true }
+    )
+    .setFooter({ text: 'DARK FF DIÁRIO 🇦🇴' });
+
+  return msg.reply({ embeds: [embed] });
+}
+
+
+
 
   if (lower === '!sala') {
     return msg.reply('🎮 **SALA AINDA NAO CRIADA**\nA sala sera criada 30min antes.');
