@@ -208,6 +208,34 @@ if (lower === '!pagamento') {
     return msg.reply(`Reserva das ${hora} cancelada.`);
   }
 
+
+    
+if (comando === 'vagas') {
+  const LIMITE = 48;
+
+  const confirmados = Object.values(jogadores)
+    .filter(j =>
+      j.inscrito &&
+      j.pagamento === 'Confirmado manualmente'
+    );
+
+  const ocupadas = confirmados.length;
+  const disponiveis = Math.max(0, LIMITE - ocupadas);
+
+  const embed = new EmbedBuilder()
+    .setColor('#00BFFF')
+    .setTitle('🎮 DARK FF — VAGAS SOLO')
+    .addFields(
+      { name: '👥 Vagas ocupadas', value: String(ocupadas), inline: true },
+      { name: '🟢 Vagas disponíveis', value: String(disponiveis), inline: true },
+      { name: '🎟️ Capacidade', value: String(LIMITE), inline: true }
+    )
+    .setFooter({ text: 'DARK FF DIÁRIO 🇦🇴' });
+
+  return msg.reply({ embeds: [embed] });
+}
+
+
   if (lower === '!sala') {
     return msg.reply('🎮 **SALA AINDA NAO CRIADA**\nA sala sera criada 30min antes.');
   }
