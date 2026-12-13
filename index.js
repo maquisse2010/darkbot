@@ -18,7 +18,7 @@ function isDono(inter){ return inter.member?.permissions.has(PermissionsBitField
 function embedDiario(){
   return new EmbedBuilder().setTitle('🏆 DARK FF DIÁRIO - SOLO').setDescription('**DIÁRIO SOLO • ANGOLA • COMUNIDADE FREE FIRE**')
   .addFields(
-    {name:'💰 Inscrição', value:'**GRÁTIS**', inline:true},
+    {name:'💰 Inscrição', value:'**GRÁTIS - Clica em 📝 Inscrever-se**', inline:true},
     {name:'🎟️ Reserva de Vaga - Para Jogar', value:'**550 Kz**', inline:true},
     {name:'🎯 Kill', value:'**100 Kz**', inline:true},
     {name:'👑 Booyah', value:'**500 Kz + kills**', inline:true},
@@ -58,13 +58,14 @@ function embedHorarios(){
 }
 function botoesPrincipal(){
   const linha1 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('btn_inscrever').setLabel('📝 Inscrever-se').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('btn_horarios').setLabel('🕐 Horários').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('btn_vagas').setLabel('🎟️ Vagas').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('btn_carteira').setLabel('💳 Carteira').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('btn_pagamento').setLabel('💰 Pagamento').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('btn_sacar').setLabel('💸 Sacar').setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId('btn_pagamento').setLabel('💰 Pagamento').setStyle(ButtonStyle.Success)
   );
   const linha2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('btn_sacar').setLabel('💸 Sacar').setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId('btn_confirmar').setLabel('✅ CONFIRMADO - Só Dono').setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId('btn_sala').setLabel('🎮 Enviar Sala - Só Dono').setStyle(ButtonStyle.Primary)
   );
@@ -96,7 +97,7 @@ client.on('messageCreate', async (msg) => {
     if(!HORARIOS.includes(h)) return msg.reply('Usa: `!reservar 17:00`');
     if(emJogo.has(h)) return msg.reply(`❌ O horário das **${h}** já está em jogo.\nHorário disponível (${HORARIOS.filter(x=>!emJogo.has(x)).join(', ')})`);
     const j = getJogador(msg.author);
-    if(!j.idFF) return msg.reply('Primeiro manda: `Id 2222222222 TeuNick`');
+    if(!j.idFF) return msg.reply('Primeiro clica em 📝 Inscrever-se ou manda: `Id 2222222222 TeuNick`');
     if(!vagas.has(h)) vagas.set(h, new Set());
     if(vagas.get(h).size >= 30) return msg.reply(`❌ Sala das ${h} cheia!`);
     vagas.get(h).add(msg.author.id); j.vaga = true; j.horario = h;
@@ -123,6 +124,7 @@ client.on('messageCreate', async (msg) => {
   }
   if(lower.startsWith('!sala')){
     const p = text.split(' '); const horario = p[1]; const codigo = p[2]; const senha = p[3] || 'sem senha';
+    if(!horario || !codigo) return msg.reply('Usa: `!sala 17:00 CODIGO SENHA`');
     salas.set(horario, {codigo, senha});
     return msg.reply(`✅ **SALA GUARDADA!** ${horario} - Código: **${codigo}** Senha: **${senha}**\nUsa \`!confirmar-sala ${horario}\` para enviar só para confirmados.`);
   }
@@ -159,37 +161,8 @@ client.on('interactionCreate', async (inter) => {
         j.pago = true;
         return inter.update({content:`✅ **CONFIRMADO PELO DONO!**\n👤 ${j.nick} - ${j.idFF} pagou **550 Kz** e já pode jogar o diário!`, components:[]});
       }
-      if(inter.customId==='btn_confirmar'){
-        if(!isDono(inter)) return inter.reply({content:'❌ Só o dono pode confirmar! Espera ele confirmar.', ephemeral:true});
-        return inter.reply({content:'✅ És o dono! Para confirmar alguém, clica no botão **✅ CONFIRMAR PAGAMENTO** na mensagem de reserva dele, ou usa `!confirmar-pagamento @jogador`', ephemeral:true});
-      }
-      if(inter.customId==='btn_sala'){
-        if(!isDono(inter)) return inter.reply({content:'❌ Só o dono pode enviar a sala!', ephemeral:true});
-        return inter.reply({content:'🎮 Para enviar sala, usa: `!sala 17:00 CODIGO SENHA` depois `!confirmar-sala 17:00`', ephemeral:true});
-      }
-      if(inter.customId==='btn_horarios') return inter.reply({embeds:[embedHorarios()], ephemeral:true});
-      if(inter.customId==='btn_vagas') return inter.reply({embeds:[embedVagas()], ephemeral:true});
-      if(inter.customId==='btn_carteira') return inter.reply({embeds:[embedCarteira(inter.user)], ephemeral:true});
-      if(inter.customId==='btn_pagamento') return inter.reply({embeds:[embedPagamento()], ephemeral:true});
-      if(inter.customId==='btn_sacar'){
-        const modal = new ModalBuilder().setCustomId('modal_sacar').setTitle('Sacar');
-        modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('valor').setLabel('Quanto? Ex: 1000').setStyle(TextInputStyle.Short).setRequired(true)));
-        return inter.showModal(modal);
-      }
-    }
-    if(inter.isModalSubmit() && inter.customId==='modal_sacar'){
-      const valor = Number(inter.fields.getTextInputValue('valor'));
-      const j = getJogador(inter.user);
-      if(!valor || valor <= 0) return inter.reply({content:'❌ Valor inválido.', ephemeral:true});
-      if(j.carteira < valor) return inter.reply({content:`❌ Tens só ${j.carteira} Kz`, ephemeral:true});
-      j.carteira -= valor;
-      return inter.reply({content:`✅ Saque de **${valor} Kz** realizado! Saldo: **${j.carteira} Kz**`, ephemeral:true});
-    }
-  }catch(e){ console.log('Erro interaction:', e); }
-});
-client.once('ready', () => console.log(`Logado como ${client.user.tag}`));
-if(!process.env.DISCORD_TOKEN){
-  console.log('❌ FALTA DISCORD_TOKEN nas Environment Variables do Render!');
-} else {
-  client.login(process.env.DISCORD_TOKEN);
-}
+      if(inter.customId==='btn_inscrever'){
+        const modal = new ModalBuilder().setCustomId('modal_inscrever').setTitle('Inscrever-se no Diário');
+        modal.addComponents(
+          new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('idff').setLabel('Teu ID FF - Ex: 2222222222').setStyle(TextInputStyle.Short).setRequired(true)),
+          new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('nick').setLabel('Teu Nick no FF').setStyle(TextInputStyle.Short).
