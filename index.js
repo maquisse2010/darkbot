@@ -1,773 +1,195 @@
-
-const {
-  Client,
-  GatewayIntentBits,
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  ModalBuilder,
-  TextInputBuilder,
-  TextInputStyle,
-  PermissionsBitField
-} = require('discord.js');
-
+const { Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, PermissionsBitField } = require('discord.js');
 const express = require('express');
-const Database = require('better-sqlite3');
-
-// =====================================
-// DARK FF DIÁRIO - ANGOLA
-// =====================================
-
 const app = express();
-app.get('/', (req, res) => res.send('🔥 DARK FF DIÁRIO ONLINE'));
-app.listen(process.env.PORT || 10000);
-
-if (!process.env.DISCORD_TOKEN) {
-  throw new Error('DISCORD_TOKEN não configurado!');
+app.get('/', (req, res) => res.send('DarkBot online!'));
+app.listen(process.env.PORT || 10000, () => console.log('DarkBot a correr'));
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
+const AFRIMONEY = '964225665';
+const PRECO_VAGA = 550;
+const PRECO_KILL = 100;
+const PRECO_BOOYAH = 500;
+const jogadores = new Map();
+const vagas = new Map();
+const salas = new Map();
+const emJogo = new Set();
+const HORARIOS = ['16:00','17:00','18:00','19:00'];
+function getJogador(user){ if(!jogadores.has(user.id)) jogadores.set(user.id,{idFF:'',nick:user.username,carteira:0,kills:0,booyah:0,pago:false,vaga:null,horario:null}); return jogadores.get(user.id); }
+function isDono(inter){ return inter.member?.permissions.has(PermissionsBitField.Flags.Administrator); }
+function embedDiario(){
+  return new EmbedBuilder().setTitle('🏆 DARK FF DIÁRIO - SOLO').setDescription('**DIÁRIO SOLO • ANGOLA • COMUNIDADE FREE FIRE**')
+  .addFields(
+    {name:'💰 Inscrição', value:'**GRÁTIS**', inline:true},
+    {name:'🎟️ Reserva de Vaga - Para Jogar', value:'**550 Kz**', inline:true},
+    {name:'🎯 Kill', value:'**100 Kz**', inline:true},
+    {name:'👑 Booyah', value:'**500 Kz + kills**', inline:true},
+    {name:'⚠️ Apenas Full Mobile', value:'Emuladores e mobiladores proibidos.'}
+  ).setColor(0xFFD700).setFooter({text:'1 Sala - 30 Jogadores • Via Afrimoney'});
 }
-
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
-  ]
-});
-
-const db = new Database('darkbot.db');
-db.pragma('journal_mode = WAL');
-
-const CONFIG = {
-  AFRIMONEY: '964225665',
-  NOME_CONTA: 'DARK',
-  PRECO_VAGA: 550,
-  PRECO_KILL: 100,
-  PRECO_BOOYAH: 500,
-  LIMITE: 30,
-  HORARIOS: ['16:00', '17:00', '18:00', '19:00']
-};
-
-// =====================================
-// BASE DE DADOS
-// =====================================
-
-db.exec(`
-CREATE TABLE IF NOT EXISTS jogadores (
-  id TEXT PRIMARY KEY,
-  idff TEXT DEFAULT '',
-  nick TEXT DEFAULT '',
-  kills INTEGER DEFAULT 0,
-  booyah INTEGER DEFAULT 0,
-  pontos INTEGER DEFAULT 0,
-  horario TEXT DEFAULT NULL
-);
-
-CREATE TABLE IF NOT EXISTS reservas (
-  user_id TEXT NOT NULL,
-  horario TEXT NOT NULL,
-  PRIMARY KEY(user_id, horario)
-);
-
-CREATE TABLE IF NOT EXISTS pagamentos (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id TEXT NOT NULL,
-  referencia TEXT NOT NULL,
-  comprovativo TEXT DEFAULT '',
-  estado TEXT DEFAULT 'PENDENTE',
-  criado TEXT DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS saques (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id TEXT NOT NULL,
-  valor INTEGER NOT NULL,
-  estado TEXT DEFAULT 'PENDENTE',
-  criado TEXT DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS salas (
-  horario TEXT PRIMARY KEY,
-  codigo TEXT NOT NULL,
-  senha TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS horarios (
-  horario TEXT PRIMARY KEY,
-  em_jogo INTEGER DEFAULT 0
-);
-`);
-
-for (const h of CONFIG.HORARIOS) {
-  db.prepare(
-    'INSERT OR IGNORE INTO horarios (horario) VALUES (?)'
-  ).run(h);
+function embedPagamento(){
+  return new EmbedBuilder().setTitle('💰 PAGAMENTO - AFRIMONEY').setDescription(`**Para jogar o diário, reserva a tua vaga:**\n\n**Afrimoney: 964225665**\nNome: DARK\n**Valor da Reserva: 550 Kz**\n\nDepois manda o comprovativo. Só joga quem o dono confirmar!`).setColor(0x00C853);
 }
-
-// =====================================
-// FUNÇÕES GERAIS
-// =====================================
-
-function dono(inter) {
-  return inter.guild?.ownerId === inter.user.id;
+function embedCarteira(user){
+  const j = getJogador(user);
+  return new EmbedBuilder().setTitle(`💳 CARTEIRA - ${j.nick}`).setDescription(`**Jogador:** ${user}\n**ID FF:** ${j.idFF || 'Ainda não registado'}\n**Nick:** ${j.nick}`)
+  .addFields(
+    {name:'💰 Saldo', value:`**${j.carteira} Kz**`, inline:true},
+    {name:'🎯 Kills', value:`**${j.kills}**`, inline:true},
+    {name:'👑 Booyahs', value:`**${j.booyah}**`, inline:true},
+    {name:'🎟️ Vaga', value: j.vaga ? `**${j.horario} - Reservada**` : '**Sem vaga**', inline:true},
+    {name:'✅ Pagamento', value: j.pago ? '**CONFIRMADO ✅**' : '**Pendente ⏳**', inline:true}
+  ).setColor(0x0091FF);
 }
-
-function administrador(msg) {
-  return msg.guild?.ownerId === msg.author.id;
-}
-
-function jogador(user) {
-  let j = db.prepare(
-    'SELECT * FROM jogadores WHERE id = ?'
-  ).get(user.id);
-
-  if (!j) {
-    db.prepare(`
-      INSERT INTO jogadores (id, nick)
-      VALUES (?, ?)
-    `).run(user.id, user.username);
-
-    j = db.prepare(
-      'SELECT * FROM jogadores WHERE id = ?'
-    ).get(user.id);
+function embedVagas(){
+  let txt = '';
+  for(const h of HORARIOS){
+    const qtd = vagas.get(h)?.size || 0;
+    const status = emJogo.has(h) ? '🔴 EM JOGO' : `🟢 ${30-qtd}/30 vagas livres`;
+    txt += `**${h}** - ${status}\n`;
   }
-
-  return j;
+  return new EmbedBuilder().setTitle('🎟️ VAGAS - DARK FF DIÁRIO').setDescription(txt + `\n**Reserva para jogar:** 550 Kz por vaga\nUsa \`!reservar 17:00\` para reservar.`).setColor(0xFF6D00);
 }
-
-function vagas(h) {
-  return db.prepare(
-    'SELECT COUNT(*) AS total FROM reservas WHERE horario = ?'
-  ).get(h).total;
+function embedHorarios(){
+  const livres = HORARIOS.filter(h=>!emJogo.has(h));
+  const ocup = HORARIOS.filter(h=>emJogo.has(h));
+  let desc = `**Horários disponíveis (${livres.join(', ') || 'nenhum'})**\n`;
+  if(ocup.length) desc += `\nO horário das ${ocup.join(', ')} já está em jogo.`;
+  desc += `\n\nHorários: **16:00, 17:00, 18:00, 19:00**`;
+  return new EmbedBuilder().setTitle('🕐 HORÁRIOS').setDescription(desc).setColor(0x7C4DFF);
 }
-
-function embed(titulo, descricao, cor = 0xFFD700) {
-  return new EmbedBuilder()
-    .setTitle(titulo)
-    .setDescription(descricao)
-    .setColor(cor)
-    .setFooter({ text: 'DARK FF DIÁRIO • ANGOLA' })
-    .setTimestamp();
+function botoesPrincipal(){
+  const linha1 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('btn_horarios').setLabel('🕐 Horários').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('btn_vagas').setLabel('🎟️ Vagas').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('btn_carteira').setLabel('💳 Carteira').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('btn_pagamento').setLabel('💰 Pagamento').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('btn_sacar').setLabel('💸 Sacar').setStyle(ButtonStyle.Danger)
+  );
+  const linha2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('btn_confirmar').setLabel('✅ CONFIRMADO - Só Dono').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('btn_sala').setLabel('🎮 Enviar Sala - Só Dono').setStyle(ButtonStyle.Primary)
+  );
+  return [linha1, linha2];
 }
-
-// =====================================
-// PAINEL PRINCIPAL
-// =====================================
-
-function painel() {
-  return embed(
-    '🏆 DARK FF DIÁRIO',
-    '**COMUNIDADE FREE FIRE • ANGOLA**\n\n' +
-    '👤 Inscrição e perfil\n' +
-    '🎟️ Consulta e reserva de vagas\n' +
-    '🕐 Horários disponíveis\n' +
-    '💰 Informação Afrimoney\n' +
-    '📸 Envio de comprovativos para análise\n' +
-    '🎯 Ranking e pontuação\n' +
-    '🎮 Salas personalizadas',
-    0xFFD700
+function botoesConfirmarReserva(discordId){
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`confirmar_${discordId}`).setLabel('✅ CONFIRMAR PAGAMENTO - Só Dono').setStyle(ButtonStyle.Success)
   );
 }
-
-function botoesPainel() {
-  return [
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('perfil')
-        .setLabel('👤 Perfil')
-        .setStyle(ButtonStyle.Primary),
-
-      new ButtonBuilder()
-        .setCustomId('vagas')
-        .setLabel('🎟️ Vagas')
-        .setStyle(ButtonStyle.Secondary),
-
-      new ButtonBuilder()
-        .setCustomId('horarios')
-        .setLabel('🕐 Horários')
-        .setStyle(ButtonStyle.Primary),
-
-      new ButtonBuilder()
-        .setCustomId('ranking')
-        .setLabel('🏆 Ranking')
-        .setStyle(ButtonStyle.Success)
-    ),
-
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('pagamento')
-        .setLabel('💰 Afrimoney')
-        .setStyle(ButtonStyle.Success),
-
-      new ButtonBuilder()
-        .setCustomId('saque')
-        .setLabel('💸 Pedir análise')
-        .setStyle(ButtonStyle.Danger)
-    )
-  ];
-}
-
-// =====================================
-// PAGAMENTO - INFORMAÇÕES
-// =====================================
-
-function painelPagamento() {
-  return embed(
-    '💰 AFRIMONEY',
-    `**Conta:** ${CONFIG.AFRIMONEY}\n` +
-    `**Nome:** ${CONFIG.NOME_CONTA}\n` +
-    `**Valor de referência:** ${CONFIG.PRECO_VAGA} Kz\n\n` +
-    'Este painel apresenta os dados da conta e permite enviar referências para análise administrativa.\n\n' +
-    'O envio de um comprovativo não significa que o pagamento foi confirmado.',
-    0x00C853
-  );
-}
-
-// =====================================
-// PERFIL
-// =====================================
-
-function perfil(user) {
-  const j = jogador(user);
-
-  return embed(
-    `👤 PERFIL - ${j.nick}`,
-    `**Jogador:** ${user}\n` +
-    `**ID FF:** ${j.idff || 'Não registado'}\n` +
-    `**Kills:** ${j.kills}\n` +
-    `**Booyahs:** ${j.booyah}\n` +
-    `**Pontuação:** ${j.pontos}\n` +
-    `**Horário:** ${j.horario || 'Sem reserva'}`,
-    0x0091FF
-  );
-}
-
-// =====================================
-// VAGAS
-// =====================================
-
-function painelVagas() {
-  const texto = CONFIG.HORARIOS.map(h => {
-    const total = vagas(h);
-    const estado = db.prepare(
-      'SELECT em_jogo FROM horarios WHERE horario = ?'
-    ).get(h);
-
-    return `**${h}** — ${
-      estado.em_jogo
-        ? '🔴 EM JOGO'
-        : `🟢 ${CONFIG.LIMITE - total}/${CONFIG.LIMITE} livres`
-    }`;
-  }).join('\n');
-
-  return embed('🎟️ VAGAS DISPONÍVEIS', texto, 0xFF6D00);
-}
-
-function painelHorarios() {
-  return embed(
-    '🕐 HORÁRIOS',
-    CONFIG.HORARIOS.map(h => {
-      const estado = db.prepare(
-        'SELECT em_jogo FROM horarios WHERE horario = ?'
-      ).get(h);
-
-      return `${h} — ${estado.em_jogo ? '🔴 Em jogo' : '🟢 Disponível'}`;
-    }).join('\n'),
-    0x7C4DFF
-  );
-}
-
-// =====================================
-// RANKING
-// =====================================
-
-function ranking() {
-  const lista = db.prepare(`
-    SELECT nick, kills, booyah, pontos
-    FROM jogadores
-    ORDER BY pontos DESC, kills DESC
-    LIMIT 10
-  `).all();
-
-  const texto = lista.length
-    ? lista.map((j, i) =>
-        `**${i + 1}. ${j.nick}**\n` +
-        `🎯 ${j.kills} kills | 👑 ${j.booyah} Booyahs | ⭐ ${j.pontos} pontos`
-      ).join('\n\n')
-    : 'Ainda não existem jogadores classificados.';
-
-  return embed('🏆 TOP 10 DARK FF', texto);
-}
-
-// =====================================
-// COMPROVATIVOS
-// =====================================
-
-function modalComprovativo() {
-  const modal = new ModalBuilder()
-    .setCustomId('modal_comprovativo')
-    .setTitle('Enviar referência');
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('referencia')
-        .setLabel('Referência ou descrição')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(100)
-    )
-  );
-
-  return modal;
-}
-
-// =====================================
-// PEDIDOS DE ANÁLISE DE SAQUE
-// =====================================
-
-function modalSaque() {
-  const modal = new ModalBuilder()
-    .setCustomId('modal_saque')
-    .setTitle('Pedido de análise');
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('valor')
-        .setLabel('Valor solicitado para análise')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(10)
-    )
-  );
-
-  return modal;
-}
-
-// =====================================
-// COMANDOS
-// =====================================
-
-client.on('messageCreate', async msg => {
-  if (msg.author.bot || !msg.guild) return;
-
-  const texto = msg.content.trim();
-  const lower = texto.toLowerCase();
-
-  if (lower === '!painel' || lower === '!diario') {
-    return msg.channel.send({
-      embeds: [painel()],
-      components: botoesPainel()
-    });
-  }
-
-  if (lower === '!perfil') {
-    return msg.reply({ embeds: [perfil(msg.author)] });
-  }
-
-  if (lower === '!vagas') {
-    return msg.reply({ embeds: [painelVagas()] });
-  }
-
-  if (lower === '!horarios') {
-    return msg.reply({ embeds: [painelHorarios()] });
-  }
-
-  if (lower === '!ranking' || lower === '!placar') {
-    return msg.reply({ embeds: [ranking()] });
-  }
-
-  if (lower === '!pagamento') {
-    return msg.reply({ embeds: [painelPagamento()] });
-  }
-
-  // INSCRIÇÃO
-  if (lower.startsWith('id ')) {
-    const partes = texto.split(/\s+/);
-    const idff = partes[1];
-
-    if (!/^\d{5,15}$/.test(idff || '')) {
-      return msg.reply('❌ ID FF inválido.');
-    }
-
+client.on('messageCreate', async (msg) => {
+  if(msg.author.bot) return;
+  const text = msg.content.trim();
+  const lower = text.toLowerCase();
+  if(lower === '!painel' || lower === '!diario') return msg.channel.send({embeds:[embedDiario()], components:botoesPrincipal()});
+  if(lower === '!pagamento') return msg.reply({embeds:[embedPagamento()]});
+  if(lower === '!carteira') return msg.reply({embeds:[embedCarteira(msg.author)]});
+  if(lower === '!vagas') return msg.reply({embeds:[embedVagas()]});
+  if(lower === '!horarios') return msg.reply({embeds:[embedHorarios()]});
+  if(lower.startsWith('id ')){
+    const partes = text.split(' ');
+    const idFF = partes[1];
     const nick = partes.slice(2).join(' ') || msg.author.username;
-
-    db.prepare(`
-      UPDATE jogadores SET idff = ?, nick = ?
-      WHERE id = ?
-    `).run(idff, nick, msg.author.id);
-
-    jogador(msg.author);
-
-    return msg.reply(
-      `✅ **INSCRIÇÃO CONCLUÍDA**\n` +
-      `👤 ${nick}\n🆔 ${idff}`
-    );
+    const j = getJogador(msg.author); j.idFF = idFF; j.nick = nick;
+    return msg.reply(`✅ **INSCRIÇÃO GRÁTIS FEITA!**\n👤 Nick: **${nick}**\n🆔 ID FF: **${idFF}**\n\nAgora reserva para jogar: \`!reservar 17:00\` - **550 Kz**`);
   }
-
-  // RESERVA GRATUITA
-  if (lower.startsWith('!reservar')) {
-    const h = texto.split(/\s+/)[1];
-    const j = jogador(msg.author);
-
-    if (!CONFIG.HORARIOS.includes(h))
-      return msg.reply('Usa: `!reservar 17:00`');
-
-    if (!j.idff)
-      return msg.reply('Primeiro regista o teu ID FF.');
-
-    if (j.horario)
-      return msg.reply(`Já tens uma reserva para ${j.horario}.`);
-
-    const estado = db.prepare(
-      'SELECT em_jogo FROM horarios WHERE horario = ?'
-    ).get(h);
-
-    if (estado.em_jogo)
-      return msg.reply('🔴 Horário em jogo.');
-
-    if (vagas(h) >= CONFIG.LIMITE)
-      return msg.reply('❌ Sala cheia.');
-
-    db.prepare(
-      'INSERT INTO reservas (user_id, horario) VALUES (?, ?)'
-    ).run(msg.author.id, h);
-
-    db.prepare(
-      'UPDATE jogadores SET horario = ? WHERE id = ?'
-    ).run(h, msg.author.id);
-
-    return msg.reply(`✅ Vaga registada para ${h}.`);
+  if(lower.startsWith('!reservar')){
+    const h = text.split(' ')[1];
+    if(!HORARIOS.includes(h)) return msg.reply('Usa: `!reservar 17:00`');
+    if(emJogo.has(h)) return msg.reply(`❌ O horário das **${h}** já está em jogo.\nHorário disponível (${HORARIOS.filter(x=>!emJogo.has(x)).join(', ')})`);
+    const j = getJogador(msg.author);
+    if(!j.idFF) return msg.reply('Primeiro manda: `Id 2222222222 TeuNick`');
+    if(!vagas.has(h)) vagas.set(h, new Set());
+    if(vagas.get(h).size >= 30) return msg.reply(`❌ Sala das ${h} cheia!`);
+    vagas.get(h).add(msg.author.id); j.vaga = true; j.horario = h;
+    return msg.reply({content:`✅ **VAGA RESERVADA PARA JOGAR!**\n🕐 Horário: **${h}**\n👤 ${j.nick} - ${j.idFF}\n\n💰 Paga **550 Kz** no Afrimoney **964225665** e manda comprovativo.\n⏳ A espera da confirmação do dono...`, components:[botoesConfirmarReserva(msg.author.id)]});
   }
-
-  // COMANDOS EXCLUSIVOS DO DONO
-  if (!administrador(msg)) return;
-
-  // ADICIONAR RESULTADOS
-  if (lower.startsWith('!add-placar')) {
-    const user = msg.mentions.users.first();
-    const partes = texto.split(/\s+/);
-    const kills = Number(partes[2]);
-    const booyah = lower.includes('booyah');
-
-    if (!user)
-      return msg.reply('Usa: `!add-placar @jogador 5`');
-
-    if (!Number.isInteger(kills) || kills < 0 || kills > 100)
-      return msg.reply('Quantidade de kills inválida.');
-
-    jogador(user);
-
-    const pontos = kills * CONFIG.PRECO_KILL +
-      (booyah ? CONFIG.PRECO_BOOYAH : 0);
-
-    db.prepare(`
-      UPDATE jogadores
-      SET kills = kills + ?,
-          booyah = booyah + ?,
-          pontos = pontos + ?
-      WHERE id = ?
-    `).run(kills, booyah ? 1 : 0, pontos, user.id);
-
-    return msg.reply(
-      `🏆 ${user} recebeu ${kills} kills e ${booyah ? '1 Booyah' : '0 Booyahs'}.\n` +
-      `⭐ Pontos adicionados: ${pontos}`
-    );
+  if(lower.startsWith('!sacar')){
+    const valor = Number(text.split(' ')[1]);
+    const j = getJogador(msg.author);
+    if(!valor || valor <= 0) return msg.reply('Usa: `!sacar 1000`');
+    if(j.carteira < valor) return msg.reply(`❌ Tens só **${j.carteira} Kz**`);
+    j.carteira -= valor;
+    return msg.channel.send({embeds:[new EmbedBuilder().setTitle('💸 Saque realizado').setDescription(`${msg.author}\n**${j.idFF}**\n\n**${valor} Kz**`).setColor(0xFFD700).setFooter({text:`DARK FF DIÁRIO • ${j.nick}`})]});
   }
-
-  // SALA
-  if (lower.startsWith('!sala')) {
-    const p = texto.split(/\s+/);
-    const h = p[1];
-    const codigo = p[2];
-    const senha = p[3];
-
-    if (!CONFIG.HORARIOS.includes(h) || !codigo || !senha)
-      return msg.reply('Usa: `!sala 17:00 CODIGO SENHA`');
-
-    db.prepare(`
-      INSERT OR REPLACE INTO salas (horario, codigo, senha)
-      VALUES (?, ?, ?)
-    `).run(h, codigo, senha);
-
-    return msg.reply(`✅ Sala ${h} registada.`);
+  if(lower.startsWith('!placar')){
+    const j = getJogador(msg.author);
+    return msg.reply({embeds:[new EmbedBuilder().setTitle(`🏆 PLACAR - ${j.nick}`).setDescription(`ID: ${j.idFF}\nKills: **${j.kills}**\nBooyah: **${j.booyah}**\nSaldo: **${j.carteira} Kz**`).setColor(0xFFD700)]});
   }
-
-  // ENVIAR SALA
-  if (lower.startsWith('!confirmar-sala')) {
-    const h = texto.split(/\s+/)[1];
-
-    const sala = db.prepare(
-      'SELECT * FROM salas WHERE horario = ?'
-    ).get(h);
-
-    if (!sala) return msg.reply('Sala não encontrada.');
-
-    const lista = db.prepare(
-      'SELECT user_id FROM reservas WHERE horario = ?'
-    ).all(h);
-
+  const isAdmin = msg.member?.permissions.has('Administrator');
+  if(!isAdmin) return;
+  if(lower.startsWith('!confirmar-pagamento')){
+    const user = msg.mentions.users.first(); if(!user) return msg.reply('Usa: `!confirmar-pagamento @jogador`');
+    const j = getJogador(user); j.pago = true;
+    return msg.reply(`✅ **CONFIRMADO!**\n${user} - **${j.nick}** pagou **550 Kz** e já pode jogar o diário!`);
+  }
+  if(lower.startsWith('!sala')){
+    const p = text.split(' '); const horario = p[1]; const codigo = p[2]; const senha = p[3] || 'sem senha';
+    salas.set(horario, {codigo, senha});
+    return msg.reply(`✅ **SALA GUARDADA!** ${horario} - Código: **${codigo}** Senha: **${senha}**\nUsa \`!confirmar-sala ${horario}\` para enviar só para confirmados.`);
+  }
+  if(lower.startsWith('!confirmar-sala')){
+    const horario = text.split(' ')[1]; const sala = salas.get(horario);
+    if(!sala) return msg.reply(`Sem sala para ${horario}`);
     let enviados = 0;
-
-    for (const item of lista) {
-      try {
-        const user = await client.users.fetch(item.user_id);
-
-        await user.send(
-          `🎮 **DARK FF DIÁRIO**\n` +
-          `🕐 Horário: ${h}\n` +
-          `Código: ${sala.codigo}\n` +
-          `Senha: ${sala.senha}`
-        );
-
-        enviados++;
-      } catch {}
-    }
-
-    return msg.reply(`✅ Enviado para ${enviados} jogadores.`);
-  }
-
-  // INICIAR
-  if (lower.startsWith('!iniciar')) {
-    const h = texto.split(/\s+/)[1];
-
-    if (!CONFIG.HORARIOS.includes(h))
-      return msg.reply('Horário inválido.');
-
-    db.prepare(
-      'UPDATE horarios SET em_jogo = 1 WHERE horario = ?'
-    ).run(h);
-
-    return msg.reply(`🔴 ${h} iniciado.`);
-  }
-
-  // LIBERAR
-  if (lower.startsWith('!liberar')) {
-    const h = texto.split(/\s+/)[1];
-
-    if (!CONFIG.HORARIOS.includes(h))
-      return msg.reply('Horário inválido.');
-
-    db.prepare(
-      'UPDATE horarios SET em_jogo = 0 WHERE horario = ?'
-    ).run(h);
-
-    return msg.reply(`🟢 ${h} liberado.`);
-  }
-
-  // CONSULTAR COMPROVATIVOS
-  if (lower === '!comprovativos') {
-    const lista = db.prepare(`
-      SELECT * FROM pagamentos
-      WHERE estado = 'PENDENTE'
-      ORDER BY id DESC LIMIT 15
-    `).all();
-
-    const descricao = lista.length
-      ? lista.map(p =>
-          `**#${p.id}** — <@${p.user_id}>\n` +
-          `Referência: ${p.referencia}\nEstado: ${p.estado}`
-        ).join('\n\n')
-      : 'Não existem pedidos pendentes.';
-
-    return msg.reply({
-      embeds: [embed('📋 COMPROVATIVOS PENDENTES', descricao)]
-    });
-  }
-
-  // ANALISAR REGISTO
-  if (lower.startsWith('!analisar')) {
-    const p = texto.split(/\s+/);
-    const id = Number(p[1]);
-    const estado = p[2]?.toUpperCase();
-
-    if (!Number.isInteger(id) ||
-        !['APROVADO', 'REJEITADO'].includes(estado)) {
-      return msg.reply('Usa: `!analisar 1 APROVADO` ou `!analisar 1 REJEITADO`');
-    }
-
-    const resultado = db.prepare(`
-      UPDATE pagamentos SET estado = ?
-      WHERE id = ? AND estado = 'PENDENTE'
-    `).run(estado, id);
-
-    if (!resultado.changes)
-      return msg.reply('Pedido inexistente ou já analisado.');
-
-    return msg.reply(`📋 Registo #${id}: ${estado}.`);
-  }
-
-  // CONSULTAR PEDIDOS DE SAQUE
-  if (lower === '!pedidos-saque') {
-    const lista = db.prepare(`
-      SELECT * FROM saques
-      WHERE estado = 'PENDENTE'
-      ORDER BY id DESC
-    `).all();
-
-    const descricao = lista.length
-      ? lista.map(s =>
-          `**#${s.id}** — <@${s.user_id}>\n` +
-          `Valor solicitado: ${s.valor} Kz\nEstado: ${s.estado}`
-        ).join('\n\n')
-      : 'Sem pedidos pendentes.';
-
-    return msg.reply({
-      embeds: [embed('💸 PEDIDOS DE ANÁLISE', descricao)]
-    });
-  }
-
-  // ANALISAR PEDIDO DE SAQUE
-  if (lower.startsWith('!analisar-saque')) {
-    const p = texto.split(/\s+/);
-    const id = Number(p[1]);
-    const estado = p[2]?.toUpperCase();
-
-    if (!Number.isInteger(id) ||
-        !['APROVADO', 'REJEITADO'].includes(estado)) {
-      return msg.reply('Usa: `!analisar-saque 1 APROVADO`');
-    }
-
-    const resultado = db.prepare(`
-      UPDATE saques SET estado = ?
-      WHERE id = ? AND estado = 'PENDENTE'
-    `).run(estado, id);
-
-    if (!resultado.changes)
-      return msg.reply('Pedido inexistente ou já analisado.');
-
-    return msg.reply(`💸 Pedido #${id}: ${estado}.`);
-  }
-
-  // LIMPAR VAGAS
-  if (lower.startsWith('!limpar-vagas')) {
-    const h = texto.split(/\s+/)[1];
-
-    if (!CONFIG.HORARIOS.includes(h))
-      return msg.reply('Horário inválido.');
-
-    const limpar = db.transaction(() => {
-      const lista = db.prepare(
-        'SELECT user_id FROM reservas WHERE horario = ?'
-      ).all(h);
-
-      for (const item of lista) {
-        db.prepare(
-          'UPDATE jogadores SET horario = NULL WHERE id = ?'
-        ).run(item.user_id);
+    for(const id of [...(vagas.get(horario) || [])]){
+      const j = jogadores.get(id);
+      if(j?.pago){
+        try{ const u = await client.users.fetch(id); await u.send(`🎮 **CÓDIGO DA SALA - DARK FF ${horario}**\nCódigo: **${sala.codigo}**\nSenha: **${sala.senha}**`); enviados++; }catch(e){}
       }
-
-      db.prepare(
-        'DELETE FROM reservas WHERE horario = ?'
-      ).run(h);
-
-      db.prepare(
-        'DELETE FROM salas WHERE horario = ?'
-      ).run(h);
-
-      db.prepare(
-        'UPDATE horarios SET em_jogo = 0 WHERE horario = ?'
-      ).run(h);
-    });
-
-    limpar();
-
-    return msg.reply(`✅ Reservas de ${h} limpas.`);
-  }
-});
-
-// =====================================
-// BOTÕES E MODAIS
-// =====================================
-
-client.on('interactionCreate', async inter => {
-
-  if (inter.isButton()) {
-
-    if (inter.customId === 'perfil')
-      return inter.reply({
-        embeds: [perfil(inter.user)],
-        ephemeral: true
-      });
-
-    if (inter.customId === 'vagas')
-      return inter.reply({
-        embeds: [painelVagas()],
-        ephemeral: true
-      });
-
-    if (inter.customId === 'horarios')
-      return inter.reply({
-        embeds: [painelHorarios()],
-        ephemeral: true
-      });
-
-    if (inter.customId === 'ranking')
-      return inter.reply({
-        embeds: [ranking()],
-        ephemeral: true
-      });
-
-    if (inter.customId === 'pagamento')
-      return inter.reply({
-        embeds: [painelPagamento()],
-        ephemeral: true
-      });
-
-    if (inter.customId === 'saque')
-      return inter.showModal(modalSaque());
-
-  }
-
-  if (inter.isModalSubmit()) {
-
-    if (inter.customId === 'modal_comprovativo') {
-      const referencia =
-        inter.fields.getTextInputValue('referencia').trim();
-
-      const resultado = db.prepare(`
-        INSERT INTO pagamentos (user_id, referencia)
-        VALUES (?, ?)
-      `).run(inter.user.id, referencia);
-
-      return inter.reply({
-        content: `📋 Registo #${resultado.lastInsertRowid} recebido para análise. Não representa confirmação de pagamento.`,
-        ephemeral: true
-      });
     }
-
-    if (inter.customId === 'modal_saque') {
-      const valor = Number(
-        inter.fields.getTextInputValue('valor')
-      );
-
-      if (!Number.isInteger(valor) || valor <= 0)
-        return inter.reply({
-          content: '❌ Valor inválido.',
-          ephemeral: true
-        });
-
-      const resultado = db.prepare(`
-        INSERT INTO saques (user_id, valor)
-        VALUES (?, ?)
-      `).run(inter.user.id, valor);
-
-      return inter.reply({
-        content: `📋 Pedido de análise #${resultado.lastInsertRowid} recebido. Nenhuma transferência foi realizada.`,
-        ephemeral: true
-      });
-    }
+    return msg.reply(`✅ Código enviado para **${enviados} jogadores** confirmados no ${horario}.`);
   }
+  if(lower.startsWith('!add-placar')){
+    const user = msg.mentions.users.first(); if(!user) return msg.reply('Usa: `!add-placar @jogador 5 booyah`');
+    const kills = Number(text.split(' ')[2] || 0); const booyah = text.includes('booyah');
+    const j = getJogador(user); j.kills += kills; if(booyah) j.booyah++;
+    let ganho = kills*PRECO_KILL + (booyah?PRECO_BOOYAH:0); j.carteira += ganho;
+    return msg.reply(`🏆 **PLACAR!** ${user} +${kills} kills ${booyah?'+ Booyah':''} = **${ganho} Kz** - Saldo **${j.carteira} Kz**`);
+  }
+  if(lower.startsWith('!iniciar')){ const h = text.split(' ')[1]; emJogo.add(h); return msg.reply(`🔴 **${h} já está em jogo!**`); }
+  if(lower.startsWith('!liberar')){ const h = text.split(' ')[1]; emJogo.delete(h); return msg.reply(`🟢 **${h} liberado!**`); }
 });
-
-// =====================================
-// INICIAR BOT
-// =====================================
-
-client.once('ready', () => {
-  console.log('🔥 DARK FF DIÁRIO ONLINE!');
-  console.log(`Bot: ${client.user.tag}`);
+client.on('interactionCreate', async (inter) => {
+  try{
+    if(inter.isButton()){
+      if(inter.customId.startsWith('confirmar_')){
+        if(!isDono(inter)) return inter.reply({content:'❌ Só o dono pode confirmar! Espera ele confirmar o teu pagamento.', ephemeral:true});
+        const discordId = inter.customId.replace('confirmar_','');
+        const j = jogadores.get(discordId);
+        if(!j) return inter.reply({content:'Jogador não encontrado.', ephemeral:true});
+        j.pago = true;
+        return inter.update({content:`✅ **CONFIRMADO PELO DONO!**\n👤 ${j.nick} - ${j.idFF} pagou **550 Kz** e já pode jogar o diário!`, components:[]});
+      }
+      if(inter.customId==='btn_confirmar'){
+        if(!isDono(inter)) return inter.reply({content:'❌ Só o dono pode confirmar! Espera ele confirmar.', ephemeral:true});
+        return inter.reply({content:'✅ És o dono! Para confirmar alguém, clica no botão **✅ CONFIRMAR PAGAMENTO** na mensagem de reserva dele, ou usa `!confirmar-pagamento @jogador`', ephemeral:true});
+      }
+      if(inter.customId==='btn_sala'){
+        if(!isDono(inter)) return inter.reply({content:'❌ Só o dono pode enviar a sala!', ephemeral:true});
+        return inter.reply({content:'🎮 Para enviar sala, usa: `!sala 17:00 CODIGO SENHA` depois `!confirmar-sala 17:00`', ephemeral:true});
+      }
+      if(inter.customId==='btn_horarios') return inter.reply({embeds:[embedHorarios()], ephemeral:true});
+      if(inter.customId==='btn_vagas') return inter.reply({embeds:[embedVagas()], ephemeral:true});
+      if(inter.customId==='btn_carteira') return inter.reply({embeds:[embedCarteira(inter.user)], ephemeral:true});
+      if(inter.customId==='btn_pagamento') return inter.reply({embeds:[embedPagamento()], ephemeral:true});
+      if(inter.customId==='btn_sacar'){
+        const modal = new ModalBuilder().setCustomId('modal_sacar').setTitle('Sacar');
+        modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('valor').setLabel('Quanto? Ex: 1000').setStyle(TextInputStyle.Short).setRequired(true)));
+        return inter.showModal(modal);
+      }
+    }
+    if(inter.isModalSubmit() && inter.customId==='modal_sacar'){
+      const valor = Number(inter.fields.getTextInputValue('valor'));
+      const j = getJogador(inter.user);
+      if(!valor || valor <= 0) return inter.reply({content:'❌ Valor inválido.', ephemeral:true});
+      if(j.carteira < valor) return inter.reply({content:`❌ Tens só ${j.carteira} Kz`, ephemeral:true});
+      j.carteira -= valor;
+      return inter.reply({content:`✅ Saque de **${valor} Kz** realizado! Saldo: **${j.carteira} Kz**`, ephemeral:true});
+    }
+  }catch(e){ console.log('Erro interaction:', e); }
 });
-
-client.login(process.env.DISCORD_TOKEN);
+client.once('ready', () => console.log(`Logado como ${client.user.tag}`));
+if(!process.env.DISCORD_TOKEN){
+  console.log('❌ FALTA DISCORD_TOKEN nas Environment Variables do Render!');
+} else {
+  client.login(process.env.DISCORD_TOKEN);
+}
